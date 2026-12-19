@@ -207,31 +207,54 @@
       panel.style.setProperty('--tint', p ? p.tint : '#E9E4DC');
     }
 
+    function srcFor(p) {
+      if (p && p.logo) return 'assets/img/' + p.logo + '.webp';
+      return p ? 'assets/img/lecture-1000.webp' : 'assets/img/library-1000.webp';
+    }
+    var swapToken = 0, wanted = null;
     function swapImage(p, animate) {
-      var src, isPhoto;
-      if (p && p.logo) { src = 'assets/img/' + p.logo + '.webp'; isPhoto = false; }
-      else if (p) { src = 'assets/img/lecture-1000.webp'; isPhoto = true; }
-      else { src = 'assets/img/library-1000.webp'; isPhoto = true; }
-      var old = $$('.feature-img', art);
-      var current = old[old.length - 1];
-      if (current && current.getAttribute('src') === src) return;
+      var src = srcFor(p), isPhoto = !(p && p.logo);
+      if (wanted === null) { var first = $('.feature-img', art); wanted = first ? first.getAttribute('src') : ''; }
+      if (wanted === src) return;
+      wanted = src;
+      var token = ++swapToken;
       var img = new Image();
       img.alt = ''; img.decoding = 'async';
       img.className = 'feature-img ' + (isPhoto ? 'is-photo' : 'is-logo');
       img.src = src;
+      var placed = false;
+      var fadeOld = function (dur) {
+        $$('.feature-img', art).forEach(function (o) {
+          if (o === img || o.dataset.leaving) return;
+          o.dataset.leaving = '1';
+          if (animate && o.animate) {
+            var a = o.animate([{ opacity: getComputedStyle(o).opacity }, { opacity: 0 }], { duration: dur, easing: 'ease-out', fill: 'forwards' });
+            a.onfinish = function () { o.remove(); };
+          } else { o.remove(); }
+        });
+      };
+      /* slow network: clear the previous program's image rather than leave it under the new title */
+      var slow = setTimeout(function () { if (!placed && token === swapToken) fadeOld(200); }, 140);
       var place = function () {
+        clearTimeout(slow);
+        if (token !== swapToken) return; /* a newer selection won */
+        placed = true;
         if (!isPhoto && img.naturalWidth / img.naturalHeight > 1.6) img.classList.add('is-wide');
         art.appendChild(img);
-        if (animate) {
-          img.animate([{ opacity: 0, transform: 'scale(1.04)' }, { opacity: 1, transform: 'none' }], { duration: 560, easing: EASE });
-          old.forEach(function (o) {
-            var a = o.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease-out', fill: 'forwards' });
-            a.onfinish = function () { o.remove(); };
-          });
-        } else { old.forEach(function (o) { o.remove(); }); }
+        if (animate && img.animate) img.animate([{ opacity: 0, transform: 'scale(1.04)' }, { opacity: 1, transform: 'none' }], { duration: 560, easing: EASE });
+        fadeOld(420);
       };
       if (img.decode) img.decode().then(place, place); else place();
     }
+    /* warm the cache after load so later swaps are instant */
+    function warmImages() {
+      var seen = {};
+      Object.keys(data).forEach(function (k) { data[k].forEach(function (p) { seen[srcFor(p)] = 1; }); });
+      seen[srcFor(null)] = 1;
+      Object.keys(seen).forEach(function (s) { var i = new Image(); i.decoding = 'async'; i.src = s; });
+    }
+    if (doc.readyState === 'complete') setTimeout(warmImages, 1200);
+    else window.addEventListener('load', function () { setTimeout(warmImages, 1200); });
 
     function select(id, opts) {
       opts = opts || {};
